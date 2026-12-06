@@ -1,0 +1,7 @@
+{
+  "min_mem_available_mb": 500,
+  "max_swap_used_mb": 2048,
+  "max_cpu_temp_c": 85,
+  "max_gpu_temp_c": 85,
+  "poll_seconds": 2
+}

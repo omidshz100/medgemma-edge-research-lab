@@ -1,0 +1,23 @@
+{
+  "model_path": "models/medgemma-1.5-4b-it-Q4_K_M.gguf",
+  "model_id": "google/medgemma-1.5-4b-it",
+  "gguf_repo": "unsloth/medgemma-1.5-4b-it-GGUF",
+  "quantization": "Q4_K_M",
+  "host": "127.0.0.1",
+  "port": 8080,
+  "gpu_layers": 99,
+  "context_size": 4096,
+  "batch_size": 512,
+  "ubatch_size": 256,
+  "threads": 4,
+  "flash_attention": true,
+  "cache_type_k": "q8_0",
+  "cache_type_v": "q8_0",
+  "temperature": 0.7,
+  "top_p": 0.95,
+  "top_k": 64,
+  "repeat_penalty": 1.0,
+  "max_output_tokens": 256,
+  "request_timeout_seconds": 600,
+  "notes": "Starting profile for Orin Nano Super unified memory. Context is capped so the KV cache cannot reserve the full model context. Confirm or revise this file after the CUDA smoke benchmark."
+}

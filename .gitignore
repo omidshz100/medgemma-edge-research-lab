@@ -1,0 +1,15 @@
+.venv/
+third_party/
+models/
+data/
+logs/
+results/
+reports/generated/
+datasets/uploads/
+datasets/medmcqa/*.parquet
+configs/dashboard.secret
+configs/model_sha256.txt
+__pycache__/
+*.py[cod]
+*.gguf
+.pytest_cache/

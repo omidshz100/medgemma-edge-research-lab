@@ -1,0 +1,9 @@
+{
+  "label": "research screening criteria, not clinical acceptance standards",
+  "min_sample_size": 30,
+  "min_accuracy": 0.7,
+  "min_consistency": 0.8,
+  "min_all_runs_correct": 0.5,
+  "max_invalid_rate": 0.1,
+  "max_latency_ms": 60000
+}

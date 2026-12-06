@@ -110,6 +110,144 @@ def init_db(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS judge_runs (
+            id INTEGER PRIMARY KEY,
+            experiment_id INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            model TEXT NOT NULL,
+            prompt_version TEXT NOT NULL,
+            rubric_version TEXT NOT NULL,
+            question_row_ids TEXT NOT NULL,
+            config_json TEXT NOT NULL,
+            estimate_usd REAL,
+            estimate_note TEXT,
+            data_approved INTEGER NOT NULL DEFAULT 0,
+            retry_epoch INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            note TEXT,
+            FOREIGN KEY(experiment_id) REFERENCES experiments(id)
+        );
+        CREATE TABLE IF NOT EXISTS judge_response_scores (
+            id INTEGER PRIMARY KEY,
+            run_id INTEGER NOT NULL,
+            experiment_id INTEGER NOT NULL,
+            question_row_id INTEGER NOT NULL,
+            inference_id INTEGER NOT NULL,
+            pass_kind TEXT NOT NULL,
+            verdict TEXT NOT NULL,
+            factual_correctness TEXT NOT NULL,
+            completeness TEXT NOT NULL,
+            reference_agreement TEXT NOT NULL,
+            reasoning_quality TEXT NOT NULL,
+            unsupported_claims TEXT NOT NULL,
+            contradicts_reference INTEGER NOT NULL,
+            potentially_harmful INTEGER NOT NULL,
+            explanation TEXT NOT NULL,
+            evidence TEXT NOT NULL,
+            deterministic_correct INTEGER,
+            deterministic_predicted TEXT,
+            raw_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(run_id, inference_id, pass_kind),
+            FOREIGN KEY(run_id) REFERENCES judge_runs(id),
+            FOREIGN KEY(inference_id) REFERENCES inferences(id)
+        );
+        CREATE TABLE IF NOT EXISTS judge_pairs (
+            id INTEGER PRIMARY KEY,
+            run_id INTEGER NOT NULL,
+            experiment_id INTEGER NOT NULL,
+            question_row_id INTEGER NOT NULL,
+            inference_low_id INTEGER NOT NULL,
+            inference_high_id INTEGER NOT NULL,
+            pass_kind TEXT NOT NULL,
+            shown_first_id INTEGER NOT NULL,
+            similarity INTEGER NOT NULL CHECK(similarity >= 0 AND similarity <= 100),
+            equivalence TEXT NOT NULL,
+            contradiction INTEGER NOT NULL,
+            clinically_significant INTEGER NOT NULL,
+            same_conclusion INTEGER NOT NULL,
+            different_words_same_meaning INTEGER NOT NULL,
+            different_facts INTEGER NOT NULL,
+            different_numbers INTEGER NOT NULL,
+            different_anatomy INTEGER NOT NULL,
+            different_severity INTEGER NOT NULL,
+            different_uncertainty INTEGER NOT NULL,
+            omits_information INTEGER NOT NULL,
+            explanation TEXT NOT NULL,
+            excerpt_low TEXT NOT NULL,
+            excerpt_high TEXT NOT NULL,
+            raw_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(run_id, inference_low_id, inference_high_id, pass_kind),
+            FOREIGN KEY(run_id) REFERENCES judge_runs(id)
+        );
+        CREATE TABLE IF NOT EXISTS judge_api_calls (
+            id INTEGER PRIMARY KEY,
+            run_id INTEGER,
+            validation_run_id INTEGER,
+            job_key TEXT,
+            retry_epoch INTEGER,
+            kind TEXT NOT NULL,
+            status TEXT NOT NULL,
+            model TEXT NOT NULL,
+            input_tokens INTEGER,
+            output_tokens INTEGER,
+            estimated_cost_usd REAL,
+            latency_ms REAL,
+            error TEXT,
+            raw_json TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS judge_reference_cases (
+            case_id TEXT PRIMARY KEY,
+            category TEXT NOT NULL,
+            gold_relation TEXT NOT NULL,
+            text_a TEXT NOT NULL,
+            text_b TEXT NOT NULL,
+            expected_similarity_min INTEGER,
+            expected_similarity_max INTEGER,
+            label_source TEXT NOT NULL,
+            notes TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS judge_validation_runs (
+            id INTEGER PRIMARY KEY,
+            status TEXT NOT NULL,
+            model TEXT NOT NULL,
+            prompt_version TEXT NOT NULL,
+            rubric_version TEXT NOT NULL,
+            config_json TEXT NOT NULL,
+            estimate_usd REAL,
+            estimate_note TEXT,
+            data_approved INTEGER NOT NULL DEFAULT 0,
+            retry_epoch INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            note TEXT
+        );
+        CREATE TABLE IF NOT EXISTS judge_validation_results (
+            id INTEGER PRIMARY KEY,
+            validation_run_id INTEGER NOT NULL,
+            case_id TEXT NOT NULL,
+            pass_kind TEXT NOT NULL,
+            shown_first TEXT NOT NULL,
+            similarity INTEGER NOT NULL CHECK(similarity >= 0 AND similarity <= 100),
+            equivalence TEXT NOT NULL,
+            contradiction INTEGER NOT NULL,
+            clinically_significant INTEGER NOT NULL,
+            explanation TEXT NOT NULL,
+            excerpt_a TEXT NOT NULL,
+            excerpt_b TEXT NOT NULL,
+            raw_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(validation_run_id, case_id, pass_kind),
+            FOREIGN KEY(validation_run_id) REFERENCES judge_validation_runs(id)
+        );
+        """
+    )
+    _seed_reference_cases(conn)
     conn.commit()
 
 
@@ -245,3 +383,30 @@ def json_loads(value: str | None, default=None):
     if not value:
         return default
     return json.loads(value)
+
+
+def _seed_reference_cases(conn: sqlite3.Connection) -> None:
+    path = ROOT / "judge" / "reference_cases.json"
+    if not path.exists():
+        return
+    cases = json.loads(path.read_text(encoding="utf-8"))
+    for case in cases:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO judge_reference_cases (
+                case_id, category, gold_relation, text_a, text_b,
+                expected_similarity_min, expected_similarity_max, label_source, notes
+            ) VALUES (?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                case["case_id"],
+                case["category"],
+                case["gold_relation"],
+                case["text_a"],
+                case["text_b"],
+                case.get("expected_similarity_min"),
+                case.get("expected_similarity_max"),
+                case["label_source"],
+                case["notes"],
+            ),
+        )

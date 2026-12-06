@@ -19,6 +19,7 @@ require_login()
 st.title("Overview")
 st.caption("Research prototype for local MedGemma evaluation. Not a clinically validated device.")
 st.page_link("pages/1_How_to_use.py", label="How to use this app", icon=":material/menu_book:")
+st.page_link("pages/10_GPT_Judge.py", label="GPT Judge", icon=":material/balance:")
 
 cfg = read_json("inference.json")
 conn = db()

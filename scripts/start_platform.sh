@@ -27,6 +27,10 @@ if [ ! -f data/worker.pid ] || ! kill -0 "$(cat data/worker.pid)" 2>/dev/null; t
   nohup "$ROOT/.venv/bin/python" -m experiments.worker >>logs/worker.log 2>&1 &
   echo $! > data/worker.pid
 fi
+if [ ! -f data/judge.pid ] || ! kill -0 "$(cat data/judge.pid)" 2>/dev/null; then
+  nohup "$ROOT/.venv/bin/python" -m judge.worker >>logs/judge.log 2>&1 &
+  echo $! > data/judge.pid
+fi
 if [ ! -f data/dashboard.pid ] || ! kill -0 "$(cat data/dashboard.pid)" 2>/dev/null; then
   nohup "$ROOT/.venv/bin/streamlit" run app.py --server.address 0.0.0.0 --server.port 8501 >>logs/dashboard.log 2>&1 &
   echo $! > data/dashboard.pid

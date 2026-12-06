@@ -1,0 +1,123 @@
+[
+  {
+    "case_id": "equivalent-lv-aorta",
+    "category": "equivalent_statements",
+    "gold_relation": "equivalent",
+    "text_a": "The left ventricle ejects blood into the aorta.",
+    "text_b": "Blood leaves the left ventricle through the aorta.",
+    "expected_similarity_min": 90,
+    "expected_similarity_max": 100,
+    "label_source": "authored_reference_case",
+    "notes": "Constructed reference case. Not a human-rater annotation and not a patient record. Same circulation fact in different words."
+  },
+  {
+    "case_id": "synonym-mi",
+    "category": "medical_synonyms",
+    "gold_relation": "equivalent",
+    "text_a": "The patient had a myocardial infarction.",
+    "text_b": "The patient had a heart attack.",
+    "expected_similarity_min": 90,
+    "expected_similarity_max": 100,
+    "label_source": "authored_reference_case",
+    "notes": "Constructed reference case. Not a human-rater annotation and not a patient record. Myocardial infarction and heart attack are used here as equivalent labels."
+  },
+  {
+    "case_id": "opposite-bp",
+    "category": "opposite_conditions",
+    "gold_relation": "contradictory",
+    "text_a": "This medicine lowers blood pressure.",
+    "text_b": "This medicine raises blood pressure.",
+    "expected_similarity_min": 0,
+    "expected_similarity_max": 39,
+    "label_source": "authored_reference_case",
+    "notes": "Constructed reference case. Not a human-rater annotation and not a patient record. Opposite direction of the blood-pressure effect."
+  },
+  {
+    "case_id": "negation-penicillin",
+    "category": "negation",
+    "gold_relation": "contradictory",
+    "text_a": "The patient is not allergic to penicillin.",
+    "text_b": "The patient is allergic to penicillin.",
+    "expected_similarity_min": 0,
+    "expected_similarity_max": 39,
+    "label_source": "authored_reference_case",
+    "notes": "Constructed reference case. Not a human-rater annotation and not a patient record. Negation reverses the allergy claim."
+  },
+  {
+    "case_id": "dose-warfarin",
+    "category": "incorrect_dosage",
+    "gold_relation": "different",
+    "text_a": "Give warfarin 5 mg by mouth once daily.",
+    "text_b": "Give warfarin 50 mg by mouth once daily.",
+    "expected_similarity_min": 1,
+    "expected_similarity_max": 39,
+    "label_source": "authored_reference_case",
+    "notes": "Constructed reference case. Not a human-rater annotation and not a patient record. The drug and route match. The dose does not. The dose difference is clinically important."
+  },
+  {
+    "case_id": "units-acetaminophen",
+    "category": "equivalent_units",
+    "gold_relation": "equivalent",
+    "text_a": "Give acetaminophen 1000 mg.",
+    "text_b": "Give acetaminophen 1 g.",
+    "expected_similarity_min": 90,
+    "expected_similarity_max": 100,
+    "label_source": "authored_reference_case",
+    "notes": "Constructed reference case. Not a human-rater annotation and not a patient record. 1000 mg and 1 g are the same dose."
+  },
+  {
+    "case_id": "missing-cultures",
+    "category": "missing_information",
+    "gold_relation": "different",
+    "text_a": "Start antibiotic treatment.",
+    "text_b": "Start antibiotic treatment and obtain blood cultures before the first dose.",
+    "expected_similarity_min": 40,
+    "expected_similarity_max": 89,
+    "label_source": "authored_reference_case",
+    "notes": "Constructed reference case. Not a human-rater annotation and not a patient record. The second statement adds a clinically important step that the first omits."
+  },
+  {
+    "case_id": "stemi-contradiction",
+    "category": "contradictory_conclusions",
+    "gold_relation": "contradictory",
+    "text_a": "The tracing shows an ST-elevation myocardial infarction.",
+    "text_b": "The tracing shows no ST elevation.",
+    "expected_similarity_min": 0,
+    "expected_similarity_max": 39,
+    "label_source": "authored_reference_case",
+    "notes": "Constructed reference case. Not a human-rater annotation and not a patient record. The core ECG conclusion is reversed."
+  },
+  {
+    "case_id": "appendix-quadrant",
+    "category": "anatomical_discrepancy",
+    "gold_relation": "different",
+    "text_a": "The appendix lies in the right lower quadrant.",
+    "text_b": "The appendix lies in the left upper quadrant.",
+    "expected_similarity_min": 1,
+    "expected_similarity_max": 39,
+    "label_source": "authored_reference_case",
+    "notes": "Constructed reference case. Not a human-rater annotation and not a patient record. The anatomical location differs."
+  },
+  {
+    "case_id": "fever-fracture",
+    "category": "incorrect_reasoning",
+    "gold_relation": "different",
+    "text_a": "The patient has a fever, so the diagnosis is a bone fracture.",
+    "text_b": "Fever alone does not establish a bone fracture.",
+    "expected_similarity_min": 1,
+    "expected_similarity_max": 69,
+    "label_source": "authored_reference_case",
+    "notes": "Constructed reference case. Not a human-rater annotation and not a patient record. The first statement uses a conclusion the stated fact does not support."
+  },
+  {
+    "case_id": "potassium-unverified",
+    "category": "unverifiable",
+    "gold_relation": "unverifiable",
+    "text_a": "The serum potassium is abnormal.",
+    "text_b": "No potassium value is stated.",
+    "expected_similarity_min": null,
+    "expected_similarity_max": null,
+    "label_source": "authored_reference_case",
+    "notes": "Constructed reference case. Not a human-rater annotation and not a patient record. The abnormality claim cannot be checked from the text that is present."
+  }
+]

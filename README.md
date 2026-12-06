@@ -43,6 +43,12 @@ The initial experiment is the MedMCQA validation split, questions ordered by id,
 
 Each experiment stores the question ids, seeds, temperature, template name, and quantization. Stored responses can be scored again without calling the model. Bootstrap intervals resample questions, not individual generations.
 
+## GPT judge
+
+The **GPT Judge** page can score responses that are already stored. MedGemma remains the only model under study, and it still runs locally without an API key. The key stays in `configs/openai.key` and is gitignored. A run also needs a selected model, a known price, a spend limit, and a checkbox approving the send of public benchmark text. The worker then judges one batch at a time and can be paused. Formulas and the rubric are in `docs/gpt_judge.md`.
+
+The first completed MedMCQA experiment can be judged from that page, starting with one question. This repository does not include a fabricated judge result for that run.
+
 ## Licenses and limits
 
 MedGemma weights and the Unsloth GGUF conversion are under the Health AI Developer Foundations license. MedMCQA, as declared on the Hugging Face dataset card used here, is Apache-2.0. See `docs/` for hardware numbers, dataset decisions, and limitations.

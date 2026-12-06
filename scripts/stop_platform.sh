@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-for name in dashboard worker inference; do
+for name in dashboard judge worker inference; do
   pidfile="data/${name}.pid"
   if [ -f "$pidfile" ]; then
     pid="$(cat "$pidfile")"

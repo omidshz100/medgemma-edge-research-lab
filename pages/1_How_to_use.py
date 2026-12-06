@@ -36,6 +36,7 @@ st.markdown(
 - **Hardware** — memory, temperature, and power, refreshed every few seconds.
 - **Reports** — write the stored scores to files on the Jetson.
 - **Configuration** — change model settings. They apply only after you restart the inference server.
+- **GPT Judge** — optional external scoring of stored MedGemma answers. The key, model, cost limit, and approval step are on that page.
 """
 )
 
@@ -94,7 +95,7 @@ st.markdown(
     """
 - It does not give clinical advice.
 - It does not read images. The loaded model is text only.
-- It does not send questions to a cloud model.
+- MedGemma runs on this Jetson. GPT Judge sends stored public-benchmark text to OpenAI only after you save a key, see the cost preview, and approve that send. It does not send patient records, and it does not change the stored MedGemma answers.
 - A high consistency score is not proof that the model is reliable.
 """
 )

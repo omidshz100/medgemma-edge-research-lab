@@ -1,0 +1,21 @@
+{
+  "enabled": false,
+  "model": "",
+  "temperature": 0.0,
+  "max_output_tokens": 4096,
+  "pair_batch_size": 5,
+  "correctness_batch_size": 5,
+  "judge_repeat_fraction": 0.0,
+  "position_bias_pairs": 2,
+  "validation_include_reversed": true,
+  "validation_include_repeat": false,
+  "max_spend_usd": 5.0,
+  "prompt_version": "judge_prompt_v1",
+  "rubric_version": "semantic_similarity_v1",
+  "request_timeout_seconds": 120,
+  "max_retries": 4,
+  "seed": 20251206,
+  "planning_output_tokens_per_response": 250,
+  "planning_output_tokens_per_pair": 180,
+  "price_overrides": {}
+}

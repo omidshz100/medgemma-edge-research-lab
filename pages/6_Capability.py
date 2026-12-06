@@ -81,3 +81,49 @@ if spec_screen:
     heat = pd.DataFrame(spec_screen)[["group", "mean"]].set_index("group")
     st.bar_chart(heat)
     st.caption("With one task category the specialty chart is the capability view. A two-way heatmap appears when more than one task category has data.")
+
+st.subheader("GPT semantic evaluation")
+st.caption("These figures come from the GPT judge. Ground-truth accuracy above does not. A similar answer is not a correct answer. This is not a clinical reliability claim.")
+judge_runs = conn.execute(
+    "SELECT id, status, model FROM judge_runs WHERE experiment_id=? ORDER BY id DESC",
+    (exp_id,),
+).fetchall()
+if not judge_runs:
+    st.info("No GPT judge run is stored for this experiment. MedGemma can still be scored locally without an API key.")
+else:
+    from analysis.judge_metrics import run_overview
+
+    judge_label = st.selectbox("Judge run", [f"{row['id']}: {row['status']} ({row['model']})" for row in judge_runs])
+    judge_id = int(judge_label.split(":", 1)[0])
+    overview = run_overview(conn, judge_id)
+    st.write(
+        {
+            "questions": overview["n_questions"],
+            "ground_truth_accuracy": overview["ground_truth_accuracy"],
+            "mean_semantic_similarity": overview["mean_semantic_similarity"],
+            "semantic_consistency": overview["semantic_consistency"],
+            "contradiction_rate": overview["contradiction_rate"],
+            "unverified_rate": overview["unverified_rate"],
+        }
+    )
+    if overview["rows"]:
+        st.dataframe(
+            pd.DataFrame(overview["rows"])[
+                [
+                    "question_id",
+                    "medical_specialty",
+                    "task_category",
+                    "n_responses",
+                    "n_pairs",
+                    "ground_truth_accuracy",
+                    "mean_semantic_similarity",
+                    "semantic_consistency",
+                    "contradiction_rate",
+                    "unverified_rate",
+                    "all_runs_correct",
+                    "flags",
+                ]
+            ],
+            use_container_width=True,
+        )
+        st.caption("Intervals above resample questions. A specialty or task with fewer than 30 questions is not a finding.")

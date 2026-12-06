@@ -32,6 +32,10 @@ Text overlap (token F1, ROUGE-L, Jaccard, term-frequency cosine) is reported as 
 
 Means are unweighted across questions. A bootstrap percentile interval resamples questions. Repeated generations are aggregated first, so they are not treated as extra patients. Paired configuration comparisons use a Wilcoxon signed-rank test on per-question scores when at least five questions overlap. Validation data can be used to choose a prompt or a runtime setting. A later held-out split has not been scored. Categories with a small sample, below the research screen of 30 questions, are shown with their sample size and are not treated as stable findings.
 
+## GPT judge
+
+An optional OpenAI judge can score stored responses after a separate approval step. It does not replace letter accuracy, it does not rewrite MedGemma output, and its similarity score is not a probability. The pair counts, rubric, and aggregation formulas are in `docs/gpt_judge.md`. No judge scores are reported until a real API call has been stored.
+
 ## Screening
 
 `configs/thresholds.json` holds research filters for sample size, accuracy, consistency, all-runs-correct rate, invalid rate, and latency. Passing a filter is not clinical acceptance.

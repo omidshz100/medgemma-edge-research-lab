@@ -13,3 +13,15 @@ New playground answers and new experiments store the selected model id, version,
 An experiment copies that identity into its config when it is queued. The worker pauses instead of generating if the loaded model is different. Results, Capability, and Reports can filter by the stored model id and quantization. Model comparison says whether two experiments used the same questions, seeds, and generation settings. Semantic agreement is shown only when a judgment was stored. The judge model remains separate.
 
 The Models page can load MedGemma 1.5 and can unload it when no experiment is queued or running. It does not restart the MCP tunnel.
+
+## Provenance review and deployment checks
+
+Before queueing an experiment, load the selected model and apply the actual context size. The dashboard checks the running llama-server process arguments against the configuration and the catalog. Editing an unapplied model or context setting is not sufficient. The Playground stops saving new responses if the observed process changes during the run. The worker checks known locked identity fields, including context, file and engine version. The engine version is read from the binary when available rather than assumed.
+
+The dashboard configuration page blocks its model changes and restart controls while an experiment is queued or running; use the Models page for model selection. These checks do not constitute an operating-system-wide process lock: do not run manual restart scripts or edit model files concurrently with generation.
+
+An invalid multiple-choice prediction is not necessarily an incomplete response. The comparison page shows invalid predictions separately and leaves incomplete response rates unknown until measured. A matched comparison requires all listed configuration fields to be present and equal, including repeat penalty.
+
+The existing Q4_K_M memory refusal is a conservative preflight estimate, not a measured failed inference. A smaller quantization is a separate model build requiring verified artifact metadata, compatibility and a fresh memory and inference test. Do not silently substitute it for Q4_K_M.
+
+Acceptance on the Jetson: run the full regression suite; back up the SQLite database using its backup API before applying the migration; compare old experiment, response and judgment counts before and after; verify the currently loaded 1.5 model and its stored metadata; only then test a compatible second artifact. Do not restart the MCP tunnel or inference during an active run. Re-expose updated read-only MCP metadata tools after a separately approved MCP service restart.

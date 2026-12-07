@@ -8,7 +8,8 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from dashboard.common import require_login
+from dashboard.common import db, require_login
+from inference.catalog import active_experiment
 
 st.set_page_config(page_title="Configuration", layout="wide")
 require_login()
@@ -29,8 +30,10 @@ with st.form("config"):
     cache_v = st.selectbox("KV cache V", ["f16", "q8_0", "q4_0"], index=["f16", "q8_0", "q4_0"].index(cfg["cache_type_v"]))
     save = st.form_submit_button("Save configuration")
 if save:
-    if not (ROOT / model_path).exists() and not model_path.startswith("models/"):
-        st.error("Model path must stay under models/ or already exist inside the project.")
+    if active_experiment(db()):
+        st.error("Configuration is locked while an experiment is queued or running.")
+    elif model_path != cfg["model_path"] or quantization != cfg["quantization"]:
+        st.error("Use the Models page to change the model or quantization.")
     elif ubatch > batch:
         st.error("Micro-batch cannot exceed batch size.")
     else:
@@ -56,7 +59,9 @@ st.subheader("Safety limits")
 st.json(json.loads((ROOT / "configs" / "safety.json").read_text()))
 if st.button("Restart inference server"):
     script = ROOT / "scripts" / "restart_inference.sh"
-    if not script.exists():
+    if active_experiment(db()):
+        st.error("Cannot restart while an experiment is queued or running.")
+    elif not script.exists():
         st.error("Restart script is not present.")
     else:
         subprocess.Popen([str(script)], cwd=str(ROOT))

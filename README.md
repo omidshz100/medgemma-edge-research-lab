@@ -37,7 +37,7 @@ The initial experiment is the MedMCQA validation split, questions ordered by id,
 
 ## Configuration
 
-`configs/inference.json` holds the single loaded model, context length, batch sizes, GPU layers, and KV cache types. Change one factor at a time when comparing runs. Saving a server setting from the dashboard does not restart llama.cpp until you use the restart button.
+`configs/inference.json` holds the loaded model, context length, batch sizes, GPU layers, and KV cache types. The catalog of supported models is `configs/models.json`. Only one model is loaded at a time. Saving a server setting from the dashboard does not restart llama.cpp until you use the restart button. See `docs/models.md`.
 
 ## Reproducibility
 
@@ -45,7 +45,7 @@ Each experiment stores the question ids, seeds, temperature, template name, and 
 
 ## GPT judge
 
-The **GPT Judge** page can score responses that are already stored. MedGemma remains the only model under study, and it still runs locally without an API key. The key stays in `configs/openai.key` and is gitignored. A run also needs a selected model, a known price, a spend limit, and a checkbox approving the send of public benchmark text. The worker then judges one batch at a time and can be paused. Formulas and the rubric are in `docs/gpt_judge.md`.
+The **GPT Judge** page can score responses that are already stored. The judge model is separate from the MedGemma model that wrote the answer. MedGemma still runs locally without an API key. The key stays in `configs/openai.key` and is gitignored. A run also needs a selected model, a known price, a spend limit, and a checkbox approving the send of public benchmark text. The worker then judges one batch at a time and can be paused. Formulas and the rubric are in `docs/gpt_judge.md`.
 
 The first completed MedMCQA experiment can be judged from that page, starting with one question. This repository does not include a fabricated judge result for that run.
 

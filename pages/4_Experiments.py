@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from dashboard.common import db, read_json, require_login
+from inference.catalog import active_experiment, catalog, preflight, snapshot
 from storage.db import create_experiment, set_status
 
 st.set_page_config(page_title="Experiments", layout="wide")
@@ -21,8 +22,15 @@ if not datasets:
     st.info("Import a dataset before creating an experiment.")
     st.stop()
 
+busy = active_experiment(conn)
+if busy:
+    st.warning(f"Experiment {busy['id']} is {busy['status']}. The loaded model stays locked until that experiment leaves the queue.")
+model_entries = catalog()
+model_labels = [f"{entry['display_name']} · {entry['quantization']}" for entry in model_entries]
+
 with st.form("new-experiment"):
     name = st.text_input("Experiment name", "medgemma-run")
+    model_label = st.selectbox("Model", model_labels)
     dataset = st.selectbox("Dataset", datasets)
     specialties = ["(any)"] + [
         row["medical_specialty"] or "(blank)"
@@ -63,8 +71,14 @@ if submitted:
     elif reps > len(seeds):
         st.error(f"Repetitions cannot exceed the documented seed list ({len(seeds)}).")
     else:
+        chosen_model = model_entries[model_labels.index(model_label)]
+        model_gate = preflight(chosen_model)
+        if not model_gate["allowed"]:
+            st.error(" ".join(model_gate["reasons"]))
+            st.stop()
         config = {
             "dataset_name": dataset,
+            "evaluated_model": snapshot(chosen_model, int(context)),
             "specialty_filter": specialty,
             "task_filter": task,
             "question_row_ids": [row["id"] for row in chosen],
@@ -90,7 +104,8 @@ for row in rows:
     done = conn.execute("SELECT COUNT(*) c FROM inferences WHERE experiment_id=?", (row["id"],)).fetchone()["c"]
     config = json.loads(conn.execute("SELECT config FROM experiments WHERE id=?", (row["id"],)).fetchone()["config"])
     total = len(config.get("question_row_ids", [])) * int(config.get("repetitions") or 1)
-    st.write(f"**{row['id']} {row['name']}** — {row['status']} — {done}/{total}")
+    identity = (config.get("evaluated_model") or {}).get("display_name") or "unknown"
+    st.write(f"**{row['id']} {row['name']}** — {row['status']} — {done}/{total} — model {identity}")
     if total:
         st.progress(min(done / total, 1.0))
     lat = conn.execute(

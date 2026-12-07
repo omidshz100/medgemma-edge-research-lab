@@ -324,12 +324,16 @@ def validate_playground(payload: dict, expected_ids: list[str]) -> dict:
 
 
 def save_test(conn, prompt: str, reference: str, answers: list[dict]) -> int:
+    identity = None
+    if answers and isinstance(answers[0], dict) and isinstance(answers[0].get("evaluated_model"), dict):
+        identity = answers[0]["evaluated_model"]
     cur = conn.execute(
         """
-        INSERT INTO playground_tests (created_at, prompt, reference, answers_json, judge_json, model, estimated_cost_usd)
-        VALUES (?,?,?,?,NULL,NULL,NULL)
+        INSERT INTO playground_tests (
+            created_at, prompt, reference, answers_json, judge_json, model, estimated_cost_usd, evaluated_model_json
+        ) VALUES (?,?,?,?,NULL,NULL,NULL,?)
         """,
-        (utcnow(), prompt, reference or "", json.dumps(answers, ensure_ascii=False)),
+        (utcnow(), prompt, reference or "", json.dumps(answers, ensure_ascii=False), json.dumps(identity) if identity else None),
     )
     conn.commit()
     return int(cur.lastrowid)

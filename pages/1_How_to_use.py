@@ -28,7 +28,9 @@ st.subheader("What each page is for")
 st.markdown(
     """
 - **Overview** — is the model server up, is the worker up, and how much memory is free.
-- **Playground** — type one prompt and read the answer. This is a trial. It is not a scored experiment.
+- **Models** — see installed MedGemma builds, download one that fits, and load a single model. MedGemma 2 stays blocked when the board cannot hold it.
+- **Playground** — choose MedGemma 1.5 or MedGemma 2, then type one prompt. This is a trial. It is not a scored experiment.
+- **Model comparison** — put two stored experiments next to each other. The page says when the questions or settings differ.
 - **Datasets** — browse stored questions one at a time, filter by specialty, and queue a scored experiment from the questions you select. The correct answer stays on this page and is not sent to the model.
 - **Experiments** — queue a scored run, then pause, resume, or stop it.
 - **Results** — accuracy and consistency for a finished or running experiment.

@@ -337,8 +337,21 @@ if st.session_state.get("playground_apply"):
     st.session_state["playground-reference"] = applied["reference"]
     st.session_state.playground_apply = None
 
+from inference.catalog import catalog, loaded_entry, preflight, snapshot
+
 cfg = read_json("inference.json")
 seeds = read_json("seeds.json")["seeds"]
+model_entries = catalog()
+model_labels = [f"{entry['display_name']} · {entry['quantization']}" for entry in model_entries]
+loaded = loaded_entry()
+model_index = next((index for index, entry in enumerate(model_entries) if loaded and entry["key"] == loaded["key"]), 0)
+selected_label = st.selectbox("Model", model_labels, index=model_index)
+selected_model = model_entries[model_labels.index(selected_label)]
+model_check = preflight(selected_model)
+if model_check["already_running"]:
+    st.caption(f"Loaded now: {selected_model['display_name']} {selected_model['quantization']}. One model is loaded at a time.")
+else:
+    st.warning(" ".join(model_check["reasons"]) or "Load this model on the Models page before generating. This page does not switch the server.")
 prompt = st.text_area("Prompt", height=180, key="playground-prompt")
 st.caption("The question sent to MedGemma. This page does not score it.")
 reference = st.text_area("Optional reference answer", height=80, key="playground-reference")
@@ -394,7 +407,7 @@ with st.expander("Find a prompt that makes the model say a word"):
             st.code(row["prompt"], language=None)
             st.write(row["text"])
 
-if st.button("Run locally", disabled=not prompt.strip()):
+if st.button("Run locally", disabled=not prompt.strip() or not model_check["already_running"]):
     client = LlamaClient(f"http://{cfg['host']}:{cfg['port']}", timeout=int(cfg["request_timeout_seconds"]))
     outputs = []
     total = int(repeats)
@@ -439,6 +452,7 @@ if st.button("Run locally", disabled=not prompt.strip()):
                 "top_k": int(top_k),
                 "max_output_tokens": int(max_tokens),
                 "repeat_penalty": float(cfg["repeat_penalty"]),
+                "evaluated_model": snapshot(selected_model, int(cfg["context_size"])),
             }
         )
         st.caption(
@@ -475,7 +489,13 @@ if run:
         group = answers[start : start + 5]
         cols = st.columns(len(group))
         for col, item in zip(cols, group):
+            identity = item.get("evaluated_model") or {}
             col.markdown(f"**seed {item['seed']}**")
+            col.caption(
+                f"{identity.get('display_name') or 'unknown'} · {identity.get('quantization') or 'unknown'} · "
+                f"temperature {item.get('temperature')} · top-p {item.get('top_p')} · top-k {item.get('top_k')} · "
+                f"max tokens {item.get('max_output_tokens')}"
+            )
             col.write(item["text"])
             col.caption(f"Latency: {_ms(item.get('latency_ms'))} ms")
             col.caption(f"First token: {_ms(item.get('ttft_ms'))} ms")

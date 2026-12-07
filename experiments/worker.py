@@ -10,6 +10,7 @@ from pathlib import Path
 
 from evaluation.normalize import extract_prediction
 from experiments.prompts import render
+from inference.catalog import generation_allowed, loaded_entry, snapshot as model_snapshot
 from inference.client import InferenceError, LlamaClient
 from monitoring.hardware import fast_snapshot, safety_breach, snapshot
 from storage.db import ROOT, connect, init_db, insert_inference, json_loads, set_status, utcnow
@@ -114,6 +115,7 @@ def run_once(conn, experiment, question, repetition: int, seed: int, client: Lla
         invalid = 1
         correct = 0
         predicted = None
+    identity = config.get("evaluated_model") if isinstance(config.get("evaluated_model"), dict) else {}
     insert_inference(
         conn,
         {
@@ -122,6 +124,20 @@ def run_once(conn, experiment, question, repetition: int, seed: int, client: Lla
             "repetition": repetition,
             "seed": seed,
             "temperature": config["temperature"],
+            "model_id": identity.get("model_id"),
+            "model_version": identity.get("model_version"),
+            "model_repository": identity.get("model_repository"),
+            "model_revision": identity.get("model_revision"),
+            "gguf_filename": identity.get("gguf_filename"),
+            "model_sha256": identity.get("model_sha256"),
+            "quantization": identity.get("quantization"),
+            "engine": identity.get("engine"),
+            "engine_version": identity.get("engine_version"),
+            "context_size": identity.get("context_size"),
+            "top_p": config.get("top_p"),
+            "top_k": config.get("top_k"),
+            "repeat_penalty": config.get("repeat_penalty"),
+            "max_output_tokens": config.get("max_output_tokens"),
             "raw_response": raw,
             "predicted": predicted,
             "correct": correct,
@@ -224,6 +240,13 @@ def loop() -> None:
             continue
         if not client.health():
             set_status(conn, exp["id"], "paused", "inference server health check failed")
+            time.sleep(2)
+            continue
+        current_entry = loaded_entry()
+        loaded = model_snapshot(current_entry) if current_entry else None
+        allowed, reason = generation_allowed(config.get("evaluated_model"), loaded)
+        if not allowed:
+            set_status(conn, exp["id"], "paused", reason)
             time.sleep(2)
             continue
         qid, rep = item

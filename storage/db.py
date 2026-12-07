@@ -312,6 +312,7 @@ def init_db(conn: sqlite3.Connection) -> None:
         """
     )
     _seed_reference_cases(conn)
+    _migrate_model_identity(conn)
     conn.commit()
 
 
@@ -376,6 +377,47 @@ def upsert_questions(conn: sqlite3.Connection, rows: list[dict], registry: dict)
     return {"inserted": inserted, "already_present": skipped}
 
 
+def _add_column(conn: sqlite3.Connection, table: str, name: str, declaration: str) -> None:
+    have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+    if name not in have:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {declaration}")
+
+
+def _migrate_model_identity(conn: sqlite3.Connection) -> None:
+    """Add nullable identity columns. Existing rows stay null, which means unknown."""
+    for name, declaration in (
+        ("model_id", "TEXT"),
+        ("model_version", "TEXT"),
+        ("model_repository", "TEXT"),
+        ("model_revision", "TEXT"),
+        ("gguf_filename", "TEXT"),
+        ("model_sha256", "TEXT"),
+        ("quantization", "TEXT"),
+        ("engine", "TEXT"),
+        ("engine_version", "TEXT"),
+        ("context_size", "INTEGER"),
+    ):
+        _add_column(conn, "experiments", name, declaration)
+    for name, declaration in (
+        ("model_id", "TEXT"),
+        ("model_version", "TEXT"),
+        ("model_repository", "TEXT"),
+        ("model_revision", "TEXT"),
+        ("gguf_filename", "TEXT"),
+        ("model_sha256", "TEXT"),
+        ("quantization", "TEXT"),
+        ("engine", "TEXT"),
+        ("engine_version", "TEXT"),
+        ("context_size", "INTEGER"),
+        ("top_p", "REAL"),
+        ("top_k", "INTEGER"),
+        ("repeat_penalty", "REAL"),
+        ("max_output_tokens", "INTEGER"),
+    ):
+        _add_column(conn, "inferences", name, declaration)
+    _add_column(conn, "playground_tests", "evaluated_model_json", "TEXT")
+
+
 def create_experiment(conn: sqlite3.Connection, name: str, config: dict) -> int:
     init_db(conn)
     now = utcnow()
@@ -383,6 +425,29 @@ def create_experiment(conn: sqlite3.Connection, name: str, config: dict) -> int:
         "INSERT INTO experiments (name, status, config, created_at, updated_at) VALUES (?,?,?,?,?)",
         (name, "queued", json.dumps(config, ensure_ascii=False), now, now),
     )
+    identity = config.get("evaluated_model") if isinstance(config.get("evaluated_model"), dict) else {}
+    if identity.get("model_id"):
+        conn.execute(
+            """
+            UPDATE experiments SET
+                model_id=?, model_version=?, model_repository=?, model_revision=?,
+                gguf_filename=?, model_sha256=?, quantization=?, engine=?, engine_version=?, context_size=?
+            WHERE id=?
+            """,
+            (
+                identity.get("model_id"),
+                identity.get("model_version"),
+                identity.get("model_repository"),
+                identity.get("model_revision"),
+                identity.get("gguf_filename"),
+                identity.get("model_sha256"),
+                identity.get("quantization"),
+                identity.get("engine"),
+                identity.get("engine_version"),
+                identity.get("context_size"),
+                int(cur.lastrowid),
+            ),
+        )
     conn.commit()
     return int(cur.lastrowid)
 
@@ -414,8 +479,11 @@ def insert_inference(conn: sqlite3.Connection, row: dict) -> None:
             experiment_id, question_row_id, repetition, seed, temperature,
             raw_response, predicted, correct, invalid, latency_ms, ttft_ms,
             input_tokens, output_tokens, prompt_tps, gen_tps,
-            peak_ram_used_mb, min_ram_available_mb, hardware, error, created_at
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            peak_ram_used_mb, min_ram_available_mb, hardware, error, created_at,
+            model_id, model_version, model_repository, model_revision, gguf_filename,
+            model_sha256, quantization, engine, engine_version, context_size,
+            top_p, top_k, repeat_penalty, max_output_tokens
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         (
             row["experiment_id"],
@@ -438,6 +506,20 @@ def insert_inference(conn: sqlite3.Connection, row: dict) -> None:
             json.dumps(row.get("hardware") or {}, ensure_ascii=False),
             row.get("error"),
             utcnow(),
+            row.get("model_id"),
+            row.get("model_version"),
+            row.get("model_repository"),
+            row.get("model_revision"),
+            row.get("gguf_filename"),
+            row.get("model_sha256"),
+            row.get("quantization"),
+            row.get("engine"),
+            row.get("engine_version"),
+            row.get("context_size"),
+            row.get("top_p"),
+            row.get("top_k"),
+            row.get("repeat_penalty"),
+            row.get("max_output_tokens"),
         ),
     )
     conn.commit()

@@ -96,6 +96,7 @@ def test_tool_discovery_marks_reads_and_the_one_write():
         "get_judge_results",
         "list_experiments",
         "get_experiment_results",
+        "compare_experiments",
     }
     assert set(by_name) == expected
     for name in expected - {"submit_judgment"}:

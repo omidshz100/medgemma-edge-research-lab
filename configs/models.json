@@ -1,0 +1,38 @@
+{
+  "models": [
+    {
+      "key": "medgemma-1.5-4b-it",
+      "display_name": "MedGemma 1.5 4B IT",
+      "model_id": "google/medgemma-1.5-4b-it",
+      "model_version": "1.5",
+      "model_repository": "google/medgemma-1.5-4b-it",
+      "model_revision": null,
+      "gguf_repository": "unsloth/medgemma-1.5-4b-it-GGUF",
+      "gguf_filename": "medgemma-1.5-4b-it-Q4_K_M.gguf",
+      "download_url": "https://huggingface.co/unsloth/medgemma-1.5-4b-it-GGUF/resolve/main/medgemma-1.5-4b-it-Q4_K_M.gguf",
+      "quantization": "Q4_K_M",
+      "architecture": "gemma3",
+      "expected_bytes": 2489894976,
+      "expected_sha256": "b31becdf4f39561800505514cce67681604fe449d04dd35c8c92fd7848c6d7bd",
+      "runtime_overhead_bytes": 1610612736,
+      "parameter_count": 3880263168
+    },
+    {
+      "key": "medgemma-2-e4b-it",
+      "display_name": "MedGemma 2 E4B IT",
+      "model_id": "google/medgemma-2-E4B-it",
+      "model_version": "2",
+      "model_repository": "google/medgemma-2-E4B-it",
+      "model_revision": "4f44cb925ca052cb7152d759c0edfcfea68a6116",
+      "gguf_repository": "ggml-org/medgemma-2-E4B-it-GGUF",
+      "gguf_filename": "medgemma-2-E4B-it-Q4_K_M.gguf",
+      "download_url": "https://huggingface.co/ggml-org/medgemma-2-E4B-it-GGUF/resolve/main/medgemma-2-E4B-it-Q4_K_M.gguf",
+      "quantization": "Q4_K_M",
+      "architecture": "gemma4",
+      "expected_bytes": 5648984352,
+      "expected_sha256": null,
+      "runtime_overhead_bytes": 1610612736,
+      "parameter_count": 7518069290
+    }
+  ]
+}

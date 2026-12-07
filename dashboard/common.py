@@ -50,6 +50,28 @@ def read_json(name: str):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def experiment_filter(conn):
+    import streamlit as st
+
+    rows = conn.execute(
+        "SELECT id, name, status, model_id, quantization FROM experiments ORDER BY id DESC"
+    ).fetchall()
+    models = ["all", "unknown"] + sorted({row["model_id"] for row in rows if row["model_id"]})
+    quants = ["all", "unknown"] + sorted({row["quantization"] for row in rows if row["quantization"]})
+    model = st.selectbox("Evaluated model", models)
+    quant = st.selectbox("Quantization", quants)
+    chosen = []
+    for row in rows:
+        model_name = row["model_id"] or "unknown"
+        quant_name = row["quantization"] or "unknown"
+        if model != "all" and model_name != model:
+            continue
+        if quant != "all" and quant_name != quant:
+            continue
+        chosen.append(row)
+    return chosen
+
+
 def partial_banner(status: str | None) -> None:
     if status is None:
         return

@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from analysis.queries import experiment_question_rows, experiment_summary
-from dashboard.common import db, partial_banner, require_login
+from dashboard.common import db, experiment_filter, partial_banner, require_login
 from evaluation.similarity import jaccard, rouge_l, token_f1
 from experiments.worker import reevaluate
 
@@ -16,12 +16,14 @@ st.set_page_config(page_title="Results", layout="wide")
 require_login()
 st.title("Results and evaluation")
 conn = db()
-experiments = conn.execute("SELECT id, name, status FROM experiments ORDER BY id DESC").fetchall()
+experiments = experiment_filter(conn)
 if not experiments:
     st.info("No experiments yet.")
     st.stop()
 label = st.selectbox("Experiment", [f"{row['id']}: {row['name']} ({row['status']})" for row in experiments])
 exp_id = int(label.split(":", 1)[0])
+chosen = next(row for row in experiments if row["id"] == exp_id)
+st.caption(f"Evaluated model: {chosen['model_id'] or 'unknown'}. Quantization: {chosen['quantization'] or 'unknown'}.")
 summary = experiment_summary(conn, exp_id)
 partial_banner(summary["status"])
 if st.button("Re-score stored responses"):

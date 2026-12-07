@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 from analysis.capability import profile, screen
 from analysis.queries import experiment_question_rows, experiment_summary
-from dashboard.common import db, partial_banner, read_json, require_login
+from dashboard.common import db, experiment_filter, partial_banner, read_json, require_login
 from evaluation.stats import group_means
 
 st.set_page_config(page_title="Capability", layout="wide")
@@ -17,11 +17,13 @@ require_login()
 st.title("Capability discovery")
 st.warning("Screening thresholds are research filters. They are not a statement that a task is clinically safe.")
 conn = db()
-experiments = conn.execute("SELECT id, name, status FROM experiments ORDER BY id DESC").fetchall()
+experiments = experiment_filter(conn)
 if not experiments:
     st.stop()
 label = st.selectbox("Experiment", [f"{row['id']}: {row['name']}" for row in experiments])
 exp_id = int(label.split(":", 1)[0])
+chosen = next(row for row in experiments if row["id"] == exp_id)
+st.caption(f"Evaluated model: {chosen['model_id'] or 'unknown'}. Quantization: {chosen['quantization'] or 'unknown'}.")
 summary = experiment_summary(conn, exp_id)
 partial_banner(summary["status"])
 thresholds = read_json("thresholds.json")

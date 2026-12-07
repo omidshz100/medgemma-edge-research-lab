@@ -87,14 +87,22 @@ if st.session_state.get("playground_apply"):
 cfg = read_json("inference.json")
 seeds = read_json("seeds.json")["seeds"]
 prompt = st.text_area("Prompt", height=180, key="playground-prompt")
+st.caption("The question sent to MedGemma. This page does not score it.")
 reference = st.text_area("Optional reference answer", height=80, key="playground-reference")
+st.caption("A comparison text you type. It is used for word-overlap numbers and, if you judge, as the text GPT compares against. It is not a stored ground truth.")
 c1, c2, c3, c4 = st.columns(4)
 temperature = c1.number_input("Temperature", 0.0, 2.0, 0.7, 0.1)
+c1.caption("0 stays with the most likely wording. 0.7, the usual value, lets answers differ. Higher values vary more.")
 seed = c2.number_input("First seed", 0, 2_000_000_000, int(seeds[0]), 1)
+c2.caption("The starting random seed. The next repetition uses the next number. The same seed and prompt tend to give the same answer.")
 max_tokens = c3.number_input("Max output tokens", 16, 2048, int(cfg["max_output_tokens"]), 16)
+c3.caption("The longest reply. The answer stops at this many tokens. 256 is the usual cap.")
 repeats = c4.number_input("Repetitions", 1, 20, 1, 1)
+c4.caption("How many answers to generate. Each one keeps the previous answer on screen and uses the next seed.")
 top_p = st.slider("Top-p", 0.0, 1.0, float(cfg["top_p"]), 0.05)
+st.caption("Keeps the most likely next words until their combined chance reaches this value. 0.95 is the usual setting. Lower is more cautious.")
 top_k = st.number_input("Top-k", 0, 200, int(cfg["top_k"]), 1)
+st.caption("Only this many of the most likely next words are considered. 64 is the usual setting. Lower makes the wording narrower.")
 
 if st.button("Run locally", disabled=not prompt.strip()):
     client = LlamaClient(f"http://{cfg['host']}:{cfg['port']}", timeout=int(cfg["request_timeout_seconds"]))

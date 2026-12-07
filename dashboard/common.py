@@ -27,10 +27,12 @@ def require_login() -> None:
     if not secret_path.exists():
         st.error("The dashboard password file is missing. Run scripts/start_platform.sh once to create it.")
         st.stop()
-    password = st.text_input("Password", type="password")
-    if st.button("Enter"):
+    with st.form("login"):
+        password = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Enter")
+    if submitted:
         expected = secret_path.read_text(encoding="utf-8").strip()
-        if hmac.compare_digest(password, expected):
+        if password and hmac.compare_digest(password, expected):
             st.session_state.authenticated = True
             st.rerun()
         st.error("The password does not match.")

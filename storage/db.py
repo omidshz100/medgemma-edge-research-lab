@@ -255,6 +255,60 @@ def init_db(conn: sqlite3.Connection) -> None:
             model TEXT,
             estimated_cost_usd REAL
         );
+        CREATE TABLE IF NOT EXISTS mcp_preparations (
+            id INTEGER PRIMARY KEY,
+            playground_test_id INTEGER NOT NULL,
+            response_ids_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            status TEXT NOT NULL,
+            FOREIGN KEY(playground_test_id) REFERENCES playground_tests(id)
+        );
+        CREATE TABLE IF NOT EXISTS external_judgments (
+            id INTEGER PRIMARY KEY,
+            source TEXT NOT NULL,
+            target_kind TEXT NOT NULL,
+            playground_test_id INTEGER,
+            experiment_id INTEGER,
+            question_row_id INTEGER,
+            response_ids_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            judge_model TEXT,
+            rubric_version TEXT NOT NULL,
+            schema_version TEXT NOT NULL,
+            summary TEXT,
+            agreement_rate REAL,
+            contradiction_rate REAL,
+            matrix_json TEXT NOT NULL,
+            groups_json TEXT NOT NULL,
+            pair_count INTEGER NOT NULL,
+            raw_json TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_external_judgments_playground
+            ON external_judgments(playground_test_id, id);
+        CREATE TABLE IF NOT EXISTS mcp_oauth_clients (
+            client_id TEXT PRIMARY KEY,
+            client_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS mcp_oauth_transactions (
+            txn TEXT PRIMARY KEY,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS mcp_oauth_codes (
+            code_hash TEXT PRIMARY KEY,
+            payload_json TEXT NOT NULL,
+            expires_at REAL NOT NULL,
+            used INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS mcp_oauth_tokens (
+            token_hash TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            expires_at REAL NOT NULL,
+            revoked INTEGER NOT NULL
+        );
         """
     )
     _seed_reference_cases(conn)

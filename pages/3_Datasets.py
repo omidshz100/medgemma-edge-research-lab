@@ -14,6 +14,7 @@ from datasets.explore import (
     count_matching,
     experiment_config,
     fetch_page,
+    find_by_correct_answer,
     matching_ids,
     overview,
     parse_options,
@@ -31,6 +32,14 @@ st.caption("Browse stored questions. The correct answer is shown here for review
 
 conn = db()
 names = [row["dataset_name"] for row in conn.execute("SELECT DISTINCT dataset_name FROM questions ORDER BY 1")]
+
+
+def _open_found_question(question_id: str) -> None:
+    st.session_state.explorer_query = question_id
+    st.session_state.explorer_specialty = "(any)"
+    st.session_state.explorer_task = "(any)"
+    st.session_state.explorer_split = "(any)"
+    st.session_state.explorer_index = 1
 
 
 def _reset_filters() -> None:
@@ -193,6 +202,30 @@ m2.metric("Stored questions", stats["total"])
 m3.metric("Medical specialties", stats["specialty_count"])
 m4.metric("Splits", ", ".join(stats["splits"]) or "none")
 st.write({"question_types": stats["tasks"], "version": stats["version"], "license": stats["license"]})
+
+st.subheader("Find a question by its correct answer")
+st.caption("Type a drug name or another answer text. This searches the stored correct choice of every question. It does not create a question.")
+answer_term = st.text_input("Correct answer contains", key="answer-lookup", placeholder="Froben")
+if answer_term.strip():
+    answer_total, answer_rows = find_by_correct_answer(conn, dataset, answer_term)
+    st.write({"matching_correct_answers": answer_total})
+    if answer_total == 0:
+        st.info("No stored question has this text as its correct answer.")
+    for item in answer_rows:
+        options = parse_options(item["answer_options"])
+        letter = (item["ground_truth"] or "").strip().upper()
+        with st.container(border=True):
+            st.caption(f"{item['medical_specialty'] or '(blank)'} · {item['question_id']}")
+            st.markdown(item["prompt"] or "")
+            st.success(f"{letter}. {options.get(letter, '')}")
+            st.button(
+                "Show in explorer",
+                key=f"open-answer-{item['id']}",
+                on_click=_open_found_question,
+                args=(item["question_id"],),
+            )
+    if answer_total > len(answer_rows):
+        st.caption(f"Showing {len(answer_rows)} of {answer_total} matches.")
 
 if stats["by_specialty"]:
     st.subheader("Questions by medical specialty")

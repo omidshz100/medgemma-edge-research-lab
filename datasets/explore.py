@@ -96,6 +96,30 @@ def fetch_page(conn, filters: dict, offset: int, limit: int) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+def find_by_correct_answer(conn, dataset: str, term: str, limit: int = 20) -> tuple[int, list[dict]]:
+    """Questions whose stored correct choice contains this text. No question is created."""
+    pattern = _like(term.strip().lower())
+    match = """
+        dataset_name=?
+        AND upper(trim(ground_truth)) IN ('A','B','C','D')
+        AND lower(json_extract(answer_options, '$.' || upper(trim(ground_truth)))) LIKE ? ESCAPE '\\'
+    """
+    total = int(
+        conn.execute(f"SELECT COUNT(*) c FROM questions WHERE {match}", (dataset, pattern)).fetchone()["c"]
+    )
+    rows = conn.execute(
+        f"""
+        SELECT id, question_id, dataset_name, dataset_split, medical_specialty, task_category,
+               prompt, answer_options, ground_truth
+        FROM questions WHERE {match}
+        ORDER BY question_id
+        LIMIT ?
+        """,
+        (dataset, pattern, int(limit)),
+    ).fetchall()
+    return total, [dict(row) for row in rows]
+
+
 def matching_ids(conn, filters: dict) -> list[int]:
     clause, args = where(filters)
     rows = conn.execute(f"SELECT id FROM questions WHERE {clause} ORDER BY question_id", args).fetchall()

@@ -9,6 +9,7 @@ datasets/uploads/
 datasets/medmcqa/*.parquet
 configs/dashboard.secret
 configs/openai.key
+configs/mcp.secret
 configs/model_sha256.txt
 __pycache__/
 *.py[cod]

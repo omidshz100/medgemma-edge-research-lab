@@ -49,6 +49,10 @@ The **GPT Judge** page can score responses that are already stored. MedGemma rem
 
 The first completed MedMCQA experiment can be judged from that page, starting with one question. This repository does not include a fabricated judge result for that run.
 
+## ChatGPT MCP judge
+
+A separate process can expose prepared playground tests to ChatGPT over Streamable HTTP. It does not load a model and does not use an OpenAI API key. Start it with `bash scripts/mcp.sh start`. It listens on `127.0.0.1:8765` only. Connection, OAuth, and plan limits are in `docs/chatgpt_mcp.md`.
+
 ## Licenses and limits
 
 MedGemma weights and the Unsloth GGUF conversion are under the Health AI Developer Foundations license. MedMCQA, as declared on the Hugging Face dataset card used here, is Apache-2.0. See `docs/` for hardware numbers, dataset decisions, and limitations.

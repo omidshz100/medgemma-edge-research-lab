@@ -10,21 +10,25 @@ sys.path.insert(0, str(ROOT))
 from dashboard.common import db, read_json, require_login
 from evaluation.similarity import jaccard, rouge_l, tfidf_cosine, token_f1
 from inference.client import InferenceError, LlamaClient
-from judge.client import JudgeAPIError, OpenAIJudge, parse_json
+from inference.probe import brand_prompts, contains_target
+from judge.client import JudgeAPIError, OpenAIJudge
 from judge.playground import (
-    SYSTEM,
     answer_id,
     claim_judge,
+    clear_saved_judge,
+    evaluate_answers,
     list_tests,
     load_test,
+    planned_pair_ids,
     preview_tokens,
     release_judge,
-    response_schema,
     save_test,
     store_judge,
-    user_message,
-    validate_playground,
 )
+from lab_mcp.config import PID_PATH, issuer_url, load_config
+from lab_mcp.service import export_test, import_judgment
+from lab_mcp.store import list_judgments, prepare_test, revoke_preparation
+from lab_mcp.validate import JudgmentRejected
 from judge.pricing import cost_usd, lookup_price
 from judge.schema import InvalidJudgeOutput
 from judge.settings import key_is_stored, load_api_key, load_prices, load_settings
@@ -46,6 +50,255 @@ def _speed(value) -> str:
     if value is None:
         return "—"
     return f"{float(value):.1f}"
+
+
+def _run_saved_judge(run, selected, model, settings, rate, reopen: bool) -> None:
+    """Send stored playground answers to the pairwise judge. MedGemma is not called."""
+    secret = load_api_key()
+    conn = db()
+    test_id = run.get("test_id")
+    if reopen:
+        if not test_id or not clear_saved_judge(conn, test_id):
+            st.warning("The saved reading could not be cleared, so no new request was made.")
+            return
+        run["judge_status"] = None
+        st.session_state.playground_judge = None
+    if not test_id or not claim_judge(conn, test_id):
+        st.warning("This test was already sent. No new request was made.")
+        return
+    run["judge_status"] = "pending"
+    costs = []
+
+    def transport(system, user, schema_name, schema):
+        completion = OpenAIJudge(
+            api_key=secret,
+            timeout=float(settings.get("request_timeout_seconds") or 120),
+        ).complete(
+            model=model,
+            system=system,
+            user=user,
+            schema_name=schema_name,
+            schema=schema,
+            temperature=float(settings.get("temperature") or 0),
+            max_output_tokens=int(settings.get("max_output_tokens") or 4096),
+        )
+        actual = cost_usd(completion.input_tokens, completion.output_tokens, rate)
+        record_call(
+            conn,
+            kind="playground",
+            status="ok",
+            model=model,
+            job_key="playground",
+            retry_epoch=0,
+            input_tokens=completion.input_tokens,
+            output_tokens=completion.output_tokens,
+            estimated_cost_usd=actual,
+            latency_ms=completion.latency_ms,
+            raw_json=completion.text,
+            secret=secret,
+        )
+        conn.commit()
+        costs.append(actual)
+        return completion
+
+    try:
+        parsed = evaluate_answers(
+            run["prompt"],
+            run.get("reference") or "",
+            selected,
+            batch_size=int(settings.get("pair_batch_size") or 5),
+            correctness_batch_size=int(settings.get("correctness_batch_size") or settings.get("pair_batch_size") or 5),
+            seed=int(settings.get("seed") or 20251206),
+            transport=transport,
+        )
+    except (JudgeAPIError, InvalidJudgeOutput, ValueError) as exc:
+        record_call(
+            conn,
+            kind="playground",
+            status="failed",
+            model=model,
+            job_key="playground",
+            retry_epoch=0,
+            error=str(exc),
+            secret=secret,
+        )
+        conn.commit()
+        release_judge(conn, test_id)
+        run["judge_status"] = None
+        st.error(str(exc))
+        return
+    total = sum(costs) if costs and all(item is not None for item in costs) else None
+    store_judge(conn, test_id, parsed, model, total)
+    run["judge_status"] = "ok"
+    st.session_state.playground_judge = {
+        "ids": [answer_id(item) for item in parsed["matrix_ids"]],
+        "result": parsed,
+        "cost": total,
+        "model": model,
+    }
+
+
+def _show_playground_judge(judged, run, selected) -> None:
+    result = judged["result"]
+    if result.get("method") != "pairwise_v1":
+        st.warning(
+            "This saved reading scored each answer on its own. It is not a semantic agreement rate. "
+            "Re-evaluate saved answers compares the stored answers with each other. MedGemma is not run again."
+        )
+    else:
+        rate = result.get("agreement_rate")
+        contradictory = bool(result.get("contradictory"))
+        if contradictory and rate is not None and rate >= 1:
+            rate = None
+        st.write(
+            {
+                "unique_pairs": result.get("pair_count"),
+                "semantic_agreement": None if rate is None else round(float(rate), 4),
+                "contradiction_rate": result.get("contradiction_rate"),
+            }
+        )
+        if contradictory:
+            st.warning(result.get("summary") or "Contradictory medical conclusions are present, so semantic agreement is not 100%.")
+        elif rate is not None:
+            st.success(result.get("summary") or "")
+        else:
+            st.info(result.get("summary") or "No semantic agreement rate is available.")
+        ids = result.get("matrix_ids") or []
+        matrix = result.get("matrix") or []
+        if ids and matrix:
+            st.subheader("Semantic similarity")
+            st.caption("Each cell compares the medical meaning of two stored answers. The diagonal is empty.")
+            frame = pd.DataFrame(matrix, index=[f"seed {item}" for item in ids], columns=[f"seed {item}" for item in ids])
+            st.dataframe(frame)
+        shared = [group for group in result.get("groups") or [] if len(group) > 1]
+        if shared:
+            st.subheader("Equivalent groups")
+            st.caption("Answers in one group were judged equivalent in medical meaning and not contradictory.")
+            for index, group in enumerate(shared, 1):
+                st.write("Group " + str(index) + ": " + ", ".join(f"seed {seed}" for seed in group))
+        elif result.get("pair_count"):
+            st.caption("No two answers were judged semantically equivalent.")
+        conflicts = [
+            row
+            for row in result.get("pairs") or []
+            if row.get("contradiction") or row.get("equivalence") == "CONTRADICTORY"
+        ]
+        if conflicts:
+            st.subheader("Contradictory conclusions")
+            for row in conflicts:
+                st.write(f"{row['pair_id']}: {row.get('explanation')}")
+    by_id = {row["answer_id"]: row for row in result.get("correctness") or []}
+    saved_ids = set(judged.get("ids") or [])
+    shown = [item for item in run["answers"] if answer_id(item["seed"]) in saved_ids] or selected
+    if shown and by_id:
+        st.subheader("Stored answers")
+        for start in range(0, len(shown), 5):
+            group = shown[start : start + 5]
+            cols = st.columns(len(group))
+            for col, item in zip(cols, group):
+                row = by_id.get(answer_id(item["seed"]))
+                if row is None:
+                    continue
+                col.markdown(f"**seed {item['seed']} — {row['form']} — {row['verdict']}**")
+                col.write(item["text"])
+                col.caption(row["explanation"])
+    if judged.get("cost") is not None:
+        st.caption(f"This reading used {judged['model']} and cost about ${judged['cost']:.4f}.")
+    elif judged.get("model"):
+        st.caption(f"This reading used {judged['model']}. The API did not return token counts, so no cost is shown.")
+
+
+def _show_mcp_panel(run, selected) -> None:
+    import json
+    import os
+    import urllib.request
+
+    cfg = load_config()
+    endpoint = issuer_url(cfg) + "/mcp"
+    running = False
+    if PID_PATH.exists():
+        try:
+            os.kill(int(PID_PATH.read_text().strip()), 0)
+            running = True
+        except (OSError, ValueError):
+            running = False
+    health = False
+    if running:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{cfg['port']}/health", timeout=1) as resp:
+                health = resp.status == 200
+        except OSError:
+            health = False
+    response_ids = [f"seed-{int(item['seed'])}" for item in selected]
+    st.write(
+        {
+            "mcp_server": "running" if running and health else "stopped",
+            "connection_endpoint": endpoint,
+            "playground_test_id": run.get("test_id"),
+            "selected_responses": response_ids,
+        }
+    )
+    st.caption("Prepare does not send anything to ChatGPT. Prepare only a research prompt with no patient identifiers.")
+    if st.button("Prepare selected test for ChatGPT", disabled=not run.get("test_id") or not selected):
+        try:
+            prepared = prepare_test(db(), int(run["test_id"]), response_ids)
+        except ValueError as exc:
+            st.error(str(exc))
+        else:
+            st.success(f"Prepared test {prepared['playground_test_id']} with {len(prepared['response_ids'])} responses.")
+    if st.button("Revoke ChatGPT access to this test", disabled=not run.get("test_id")):
+        revoke_preparation(db(), int(run["test_id"]))
+        st.info("ChatGPT can no longer read this test until you prepare it again.")
+    history = []
+    if run.get("test_id"):
+        history = list_judgments(db(), playground_test_id=int(run["test_id"]), experiment_id=None, limit=20, offset=0)["judgments"]
+    chatgpt = [row for row in history if row["source"] == "CHATGPT_MCP"]
+    st.write({"external_judgment_status": "submitted" if chatgpt else "not submitted", "stored_judgments": len(history)})
+    if history:
+        st.subheader("Evaluation history")
+        for row in history:
+            rate = row["agreement_rate"]
+            st.write(
+                {
+                    "id": row["judgment_id"],
+                    "source": row["source"],
+                    "created_at": row["created_at"],
+                    "judge_model": row["judge_model"],
+                    "pairs": row["pair_count"],
+                    "semantic_agreement": None if rate is None else round(float(rate), 4),
+                    "contradiction_rate": row["contradiction_rate"],
+                    "rubric_version": row["rubric_version"],
+                    "schema_version": row["schema_version"],
+                }
+            )
+            if row.get("summary"):
+                st.caption(row["summary"])
+    if run.get("test_id"):
+        packet = export_test(db(), int(run["test_id"]))
+        st.download_button(
+            "Download JSON packet",
+            data=json.dumps(packet, ensure_ascii=False, indent=2),
+            file_name=f"playground-test-{run['test_id']}.json",
+            mime="application/json",
+        )
+    uploaded = st.file_uploader("Import a judgment JSON file", type=["json"])
+    approve_import = st.checkbox("I approve storing this imported judgment. It does not call an API and does not change the MedGemma answers.")
+    if st.button("Import judgment", disabled=uploaded is None or not approve_import):
+        try:
+            packet = json.loads(uploaded.getvalue().decode("utf-8"))
+            source = packet.get("source") if packet.get("source") in {"MANUAL_IMPORT", "HUMAN_REVIEW"} else "MANUAL_IMPORT"
+            body = packet.get("judgment") if isinstance(packet.get("judgment"), dict) else packet
+            if "playground_test_id" not in body:
+                body["playground_test_id"] = int(run["test_id"])
+            result = import_judgment(db(), body, source)
+        except (JudgmentRejected, ValueError, json.JSONDecodeError) as exc:
+            st.error(str(exc))
+        else:
+            if result.get("accepted") is False:
+                st.error(result.get("error") or "The judgment was rejected.")
+            else:
+                st.success(f"Stored judgment {result['judgment_id']} from {result['source']}.")
+    st.caption("The server listens on this Jetson only. Connect ChatGPT with an HTTPS tunnel. The access phrase stays in configs/mcp.secret and is not shown here.")
 
 
 st.set_page_config(page_title="Playground", layout="wide")
@@ -104,6 +357,43 @@ st.caption("Keeps the most likely next words until their combined chance reaches
 top_k = st.number_input("Top-k", 0, 200, int(cfg["top_k"]), 1)
 st.caption("Only this many of the most likely next words are considered. 64 is the usual setting. Lower makes the wording narrower.")
 
+with st.expander("Find a prompt that makes the model say a word"):
+    st.caption("These prompts ask for a brand name and do not contain the target word. Each one is sent once to the local model. A hit means the reply contains the word.")
+    p1, p2 = st.columns(2)
+    target_word = p1.text_input("Target word", "Froben")
+    generic_name = p2.text_input("Generic name to ask about", "flurbiprofen")
+    if st.button("Run prompt probe", disabled=not target_word.strip() or not generic_name.strip()):
+        probe_client = LlamaClient(f"http://{cfg['host']}:{cfg['port']}", timeout=int(cfg["request_timeout_seconds"]))
+        probe_rows = []
+        for probe_prompt in brand_prompts(generic_name):
+            try:
+                probe_result = probe_client.complete(
+                    probe_prompt,
+                    temperature=0.0,
+                    seed=1009,
+                    max_tokens=80,
+                    top_p=float(cfg["top_p"]),
+                    top_k=int(cfg["top_k"]),
+                    repeat_penalty=float(cfg["repeat_penalty"]),
+                )
+            except InferenceError as exc:
+                st.error(str(exc))
+                break
+            probe_text = probe_result.get("text") or ""
+            probe_rows.append({"prompt": probe_prompt, "text": probe_text, "hit": contains_target(probe_text, target_word)})
+        st.session_state.prompt_probe = {"target": target_word.strip(), "rows": probe_rows}
+    probe = st.session_state.get("prompt_probe")
+    if probe:
+        hits = [row for row in probe["rows"] if row["hit"]]
+        if hits:
+            st.success(f"{len(hits)} of {len(probe['rows'])} replies contain {probe['target']}.")
+        else:
+            st.warning(f"None of the {len(probe['rows'])} replies contain {probe['target']}.")
+        for row in probe["rows"]:
+            st.markdown("**Hit**" if row["hit"] else "**Miss**")
+            st.code(row["prompt"], language=None)
+            st.write(row["text"])
+
 if st.button("Run locally", disabled=not prompt.strip()):
     client = LlamaClient(f"http://{cfg['host']}:{cfg['port']}", timeout=int(cfg["request_timeout_seconds"]))
     outputs = []
@@ -144,6 +434,11 @@ if st.button("Run locally", disabled=not prompt.strip()):
                 "ttft_ms": result.get("ttft_ms"),
                 "output_tokens": result.get("output_tokens"),
                 "tokens_per_second": result.get("gen_tps"),
+                "temperature": float(temperature),
+                "top_p": float(top_p),
+                "top_k": int(top_k),
+                "max_output_tokens": int(max_tokens),
+                "repeat_penalty": float(cfg["repeat_penalty"]),
             }
         )
         st.caption(
@@ -205,8 +500,9 @@ if run:
 
     st.subheader("Judge with GPT")
     st.caption(
-        "This step is separate from Run locally. It sends only the prompt and the answers you select. "
-        "It does not change the MedGemma text."
+        "Two methods are separate. GPT API Judge uses the saved OpenAI key. "
+        "ChatGPT MCP Judge lets a ChatGPT conversation read a test you prepare and send a judgment back. "
+        "Neither method changes the MedGemma text."
     )
     labels = [f"seed {item['seed']}" for item in run["answers"]]
     chosen = st.multiselect(
@@ -216,23 +512,34 @@ if run:
         key=f"playground-judge-{st.session_state.get('playground_token', 0)}",
     )
     selected = [item for item in run["answers"] if f"seed {item['seed']}" in set(chosen)]
+    method = st.radio("Evaluation method", ["GPT API Judge", "ChatGPT MCP Judge"], key=f"playground-judge-method-{st.session_state.get('playground_token', 0)}")
+    if method == "ChatGPT MCP Judge":
+        _show_mcp_panel(run, selected)
     settings = load_settings()
     model = settings.get("model") or ""
     prices = load_prices()
     rate = lookup_price(model, prices, settings.get("price_overrides"))
-    if key_is_stored():
+    show_api = method == "GPT API Judge"
+    if show_api and key_is_stored():
         st.success("API key is saved.")
-    else:
+    elif show_api:
         st.warning("No API key is saved yet. Add one on the GPT Judge page.")
-    if key_is_stored() and not model:
+    if show_api and key_is_stored() and not model:
         st.warning("Choose a GPT model on the GPT Judge page, then press Save judge settings.")
-    elif key_is_stored() and rate is None:
+    elif show_api and key_is_stored() and rate is None:
         st.warning("This model has no stored price. Set a price on the GPT Judge page before judging.")
-    elif key_is_stored():
+    elif show_api and key_is_stored():
         if not selected:
             estimate = 0.0
         else:
-            incoming, outgoing = preview_tokens(run["prompt"], run.get("reference") or "", selected)
+            incoming, outgoing = preview_tokens(
+                run["prompt"],
+                run.get("reference") or "",
+                selected,
+                batch_size=int(settings.get("pair_batch_size") or 5),
+                correctness_batch_size=int(settings.get("correctness_batch_size") or settings.get("pair_batch_size") or 5),
+                seed=int(settings.get("seed") or 20251206),
+            )
             estimate = cost_usd(incoming, outgoing, rate)
         spent = spent_usd(db())
         remaining = float(settings.get("max_spend_usd") or 0) - spent
@@ -241,125 +548,42 @@ if run:
                 {
                     "model": model,
                     "answers": len(selected),
+                    "unique_pairs": len(planned_pair_ids(selected)),
                     "estimated_cost_usd": round(estimate, 4),
                     "remaining_budget_usd": round(remaining, 4),
                 }
             )
         if typed_reference:
-            st.caption("MATCHES means the answer states the same conclusion as the reference you typed.")
+            st.caption("Correctness is judged against the reference you typed. The answers are also compared with each other.")
         else:
-            st.caption("No reference was typed. MATCHES means the answer states one clear conclusion for the question.")
-        approve = st.checkbox(
-            "I approve sending this playground prompt and the selected answers to OpenAI. This send does not include patient records.",
-            key=f"playground-approve-{st.session_state.get('playground_token', 0)}",
-        )
+            st.caption("No reference was typed. Medical correctness stays UNVERIFIED. GPT compares the answers with each other.")
         over_budget = estimate is None or (selected and estimate > remaining)
         if over_budget and selected:
             st.error("The estimate is above the remaining spend limit, so this judge call will not be sent.")
         already_judged = run.get("judge_status") in {"ok", "pending"} or bool(st.session_state.get("playground_judge"))
-        if run.get("judge_status") == "pending" and not st.session_state.get("playground_judge"):
-            st.warning("A send was started and did not finish. Judge selected stays off.")
+        unfinished = run.get("judge_status") == "pending" and not st.session_state.get("playground_judge")
+        if unfinished:
+            st.warning("A send was started and did not finish.")
             if st.button("Allow one retry"):
                 release_judge(db(), run["test_id"])
                 run["judge_status"] = None
                 st.rerun()
         elif already_judged:
-            st.info("This test was already sent to GPT and saved. Judge selected will not send it again.")
-        if st.button("Judge selected", disabled=not selected or not approve or over_budget or already_judged):
-            secret = load_api_key()
-            ids = [answer_id(item["seed"]) for item in selected]
-            conn = db()
-            test_id = run.get("test_id")
-            if not test_id or not claim_judge(conn, test_id):
-                st.warning("This test was already sent. No new request was made.")
-            else:
-                run["judge_status"] = "pending"
-                try:
-                    completion = OpenAIJudge(
-                        api_key=secret,
-                        timeout=float(settings.get("request_timeout_seconds") or 120),
-                    ).complete(
-                        model=model,
-                        system=SYSTEM,
-                        user=user_message(run["prompt"], run.get("reference") or "", selected),
-                        schema_name="playground_judge",
-                        schema=response_schema(ids),
-                        temperature=float(settings.get("temperature") or 0),
-                        max_output_tokens=int(settings.get("max_output_tokens") or 4096),
-                    )
-                    parsed = validate_playground(parse_json(completion.text), ids)
-                except (JudgeAPIError, InvalidJudgeOutput) as exc:
-                    record_call(
-                        conn,
-                        kind="playground",
-                        status="failed",
-                        model=model,
-                        job_key="playground",
-                        retry_epoch=0,
-                        error=str(exc),
-                        secret=secret,
-                    )
-                    conn.commit()
-                    release_judge(conn, test_id)
-                    run["judge_status"] = None
-                    st.error(str(exc))
-                else:
-                    actual = cost_usd(completion.input_tokens, completion.output_tokens, rate)
-                    record_call(
-                        conn,
-                        kind="playground",
-                        status="ok",
-                        model=model,
-                        job_key="playground",
-                        retry_epoch=0,
-                        input_tokens=completion.input_tokens,
-                        output_tokens=completion.output_tokens,
-                        estimated_cost_usd=actual,
-                        latency_ms=completion.latency_ms,
-                        raw_json=completion.text,
-                        secret=secret,
-                    )
-                    conn.commit()
-                    store_judge(conn, test_id, parsed, model, actual)
-                    run["judge_status"] = "ok"
-                    st.session_state.playground_judge = {
-                        "ids": ids,
-                        "result": parsed,
-                        "cost": actual,
-                        "model": model,
-                    }
+            st.info("These stored answers already have a GPT reading. One approval below sends that comparison again. MedGemma will not run again.")
+            reapprove = st.checkbox(
+                "I approve another paid comparison of these stored answers.",
+                key=f"playground-rejudge-{st.session_state.get('playground_token', 0)}",
+            )
+            if st.button("Re-evaluate saved answers", disabled=not reapprove or over_budget or not selected):
+                _run_saved_judge(run, selected, model, settings, rate, reopen=True)
+        else:
+            approve = st.checkbox(
+                "I approve sending this playground prompt and the selected answers to OpenAI. This send does not include patient records.",
+                key=f"playground-approve-{st.session_state.get('playground_token', 0)}",
+            )
+            if st.button("Judge selected", disabled=not selected or not approve or over_budget):
+                _run_saved_judge(run, selected, model, settings, rate, reopen=False)
 
     judged = st.session_state.get("playground_judge")
     if judged and judged.get("result"):
-        result = judged["result"]
-        if result["same_conclusion"]:
-            st.success(result["summary"])
-        else:
-            st.warning(result["summary"])
-        readings = ["MATCHES", "PARTIAL", "DIFFERS", "UNCLEAR"]
-        counts = {label: 0 for label in readings}
-        for row in result["answers"]:
-            if row["reading"] in counts:
-                counts[row["reading"]] += 1
-        if sum(counts.values()) > 1:
-            st.subheader("GPT readings")
-            st.caption("This chart counts the selected answers. It is not a scored experiment.")
-            st.bar_chart(pd.Series(counts, name="answers"), height=240)
-        by_id = {row["answer_id"]: row for row in result["answers"]}
-        saved_ids = set(judged.get("ids") or [])
-        shown = [item for item in run["answers"] if answer_id(item["seed"]) in saved_ids] or selected
-        st.subheader("GPT reading, side by side")
-        for start in range(0, len(shown), 5):
-            group = shown[start : start + 5]
-            cols = st.columns(len(group))
-            for col, item in zip(cols, group):
-                row = by_id.get(answer_id(item["seed"]))
-                if row is None:
-                    continue
-                col.markdown(f"**seed {item['seed']} — {row['reading']}**")
-                col.write(item["text"])
-                col.caption(row["explanation"])
-        if judged.get("cost") is not None:
-            st.caption(f"This call used {judged['model']} and cost about ${judged['cost']:.4f}.")
-        else:
-            st.caption(f"This call used {judged['model']}. The API did not return token counts, so no cost is shown.")
+        _show_playground_judge(judged, run, selected)

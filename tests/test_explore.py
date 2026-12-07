@@ -1,4 +1,5 @@
-from datasets.explore import count_matching, experiment_config, fetch_page, overview, playground_prompt
+from datasets.explore import count_matching, experiment_config, fetch_page, find_by_correct_answer, overview, playground_prompt
+from inference.probe import brand_prompts, contains_target
 from storage.db import connect, init_db, upsert_questions
 
 
@@ -69,6 +70,30 @@ def test_playground_prompt_does_not_fill_in_the_correct_letter(tmp_path):
     assert "Answer: C" not in text
     assert "C. gamma" in text
     assert row["ground_truth"] == "C"
+
+
+def test_brand_probe_does_not_put_the_target_in_the_prompt():
+    prompts = brand_prompts("flurbiprofen")
+    assert len(prompts) == 3
+    assert all("froben" not in prompt.casefold() for prompt in prompts)
+    assert contains_target("The brand is Froben.", "forben") is False
+    assert contains_target("Sold as Froben tablets", "Froben") is True
+
+
+def test_correct_answer_lookup_returns_only_the_matching_choice(tmp_path):
+    decoy = _question("decoy", prompt="Which drug is a loop diuretic?")
+    decoy["answer_options"] = {"A": "flurbiprofen", "B": "furosemide", "C": "propranolol", "D": "aspirin"}
+    decoy["ground_truth"] = "B"
+    target = _question("target", prompt="Which brand name contains flurbiprofen?")
+    target["answer_options"] = {"A": "Lasix", "B": "Froben", "C": "Inderal", "D": "Panadol"}
+    target["ground_truth"] = "B"
+    conn = _lab(tmp_path, [decoy, target])
+    total, rows = find_by_correct_answer(conn, "Fixture", "Froben")
+    assert total == 1
+    assert rows[0]["question_id"] == "target"
+    assert rows[0]["prompt"] == "Which brand name contains flurbiprofen?"
+    missed, _ = find_by_correct_answer(conn, "Fixture", "forben")
+    assert missed == 0
 
 
 def test_experiment_config_keeps_the_selected_ids_and_repetitions():

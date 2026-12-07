@@ -48,7 +48,7 @@ st.markdown(
 3. Leave the other boxes as they are, or change temperature and repetitions if you want several answers.
 4. Press **Run locally**.
 5. The answer appears on the page. A reference you type is only for text-overlap numbers. It is not a medical ground truth.
-6. To ask GPT about those answers, use **Judge with GPT** under the answers. Leave every seed selected, or remove the ones you want to skip. Read the cost, check the approval box, and press **Judge selected**. The key and model come from the **GPT Judge** page. This does not change the MedGemma text.
+6. To ask GPT about those answers, use **Judge with GPT** under the answers. Choose **GPT API Judge** or **ChatGPT MCP Judge**. For the API, leave every seed selected or remove the ones you want to skip, read the cost, check the approval box, and press **Judge selected**. Without a reference, GPT compares the answers with each other and medical correctness stays unverified. After a reading is saved, that first box is replaced by one checkbox and **Re-evaluate saved answers**. Approving it spends more API money and does not generate new MedGemma answers. The key and model come from the **GPT Judge** page. For ChatGPT, choose **ChatGPT MCP Judge**, then press **Prepare selected test for ChatGPT**. That does not send the test. ChatGPT reads it only after you connect the MCP server. This does not change the MedGemma text.
 """
 )
 

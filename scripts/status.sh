@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-for name in inference worker judge dashboard; do
+for name in inference worker judge dashboard mcp; do
   pidfile="data/${name}.pid"
   if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
     echo "$name running pid $(cat "$pidfile")"

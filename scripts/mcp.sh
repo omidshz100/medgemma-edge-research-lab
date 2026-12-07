@@ -18,7 +18,20 @@ stop_mcp() {
   fi
 }
 
+preflight_mcp() {
+  mode="${LAB_MCP_AUTH_MODE:-oauth}"
+  case "$mode" in
+    oauth|static) ;;
+    *) echo "LAB_MCP_AUTH_MODE must be oauth or static." >&2; exit 1 ;;
+  esac
+  if [ "$mode" = "static" ]; then
+    .venv/bin/python -c 'from lab_mcp.config import TUNNEL_HEADER_PATH; from lab_mcp.tunnel_auth import read_tunnel_header; read_tunnel_header(TUNNEL_HEADER_PATH)'
+  fi
+  echo "mcp auth mode ${mode}"
+}
+
 start_mcp() {
+  preflight_mcp
   if [ ! -f configs/mcp.secret ]; then
     .venv/bin/python - << 'PY'
 import secrets
@@ -35,8 +48,8 @@ PY
   fi
   nohup .venv/bin/python -m lab_mcp >>logs/mcp.log 2>&1 &
   echo $! > "$PIDFILE"
-  for _ in 1 2 3 4 5; do
-    if curl -fsS -m 1 "http://127.0.0.1:${PORT}/health" >/dev/null; then
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if curl -fsS -m 1 "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1; then
       break
     fi
     sleep 0.5
@@ -56,7 +69,7 @@ status_mcp() {
 case "${1:-status}" in
   start) start_mcp ;;
   stop) stop_mcp; echo "mcp stopped" ;;
-  restart) stop_mcp; start_mcp ;;
+  restart) preflight_mcp; stop_mcp; start_mcp ;;
   status) status_mcp ;;
   *) echo "Use start, stop, restart, or status"; exit 1 ;;
 esac

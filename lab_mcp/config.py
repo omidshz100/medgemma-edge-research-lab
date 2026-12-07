@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "configs" / "mcp.json"
 SECRET_PATH = ROOT / "configs" / "mcp.secret"
+TUNNEL_HEADER_PATH = ROOT / "configs" / "mcp.tunnel.header"
 INFERENCE_PATH = ROOT / "configs" / "inference.json"
 PID_PATH = ROOT / "data" / "mcp.pid"
 
@@ -21,6 +22,11 @@ def load_config() -> dict:
     data["host"] = "127.0.0.1"
     data["port"] = int(data.get("port") or 8765)
     data["public_base_url"] = str(data.get("public_base_url") or "").rstrip("/")
+    data["auth_mode"] = os.environ.get("LAB_MCP_AUTH_MODE", data.get("auth_mode", "oauth"))
+    if data["auth_mode"] not in {"oauth", "static"}:
+        raise ValueError("LAB_MCP_AUTH_MODE must be oauth or static.")
+    if data["auth_mode"] == "static" and data["public_base_url"]:
+        raise ValueError("Static tunnel authentication requires an empty public_base_url.")
     return data
 
 

@@ -11,6 +11,7 @@ from storage.db import DB_PATH
 
 def main() -> None:
     config = load_config()
+    print(f"mcp auth mode {config['auth_mode']}", flush=True)
     configure(DB_PATH, config)
     app = build_app()
     uvicorn.run(app, host=config["host"], port=config["port"], log_level="info", access_log=False)

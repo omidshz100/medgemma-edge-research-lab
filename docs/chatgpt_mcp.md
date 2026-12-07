@@ -62,6 +62,8 @@ OAuth remains the default. For a single-owner trusted workspace, static authenti
 
 The generated `configs/mcp.tunnel.header` is ignored by Git and contains the full Authorization header (256 random bits; mode 600). Never print, copy into ChatGPT, or commit it. The lab rejects absent, incorrect, or duplicate Authorization headers. The OAuth endpoints are not registered in static mode. The MCP tools and judgment validation are unchanged.
 
+A direct `initialize` to `127.0.0.1:8765` returns HTTP 401 when the running process is not in static mode. The process keeps the credential it loaded at startup. Restart only that process with `LAB_MCP_AUTH_MODE=static` before testing `configs/mcp.tunnel.header`. After the restart, `logs/mcp.log` contains the line `mcp auth mode static`. OAuth remains the mode used when that variable is unset.
+
 **Only after the owner approves cutover:** stop the old foreground tunnel using Ctrl+C in its own terminal, then from the repository root restart just the MCP process:
 
 ```bash

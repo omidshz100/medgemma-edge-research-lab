@@ -43,6 +43,7 @@ show = [
     "contradiction_rate",
     "semantic_status",
     "incomplete_response_rate",
+    "invalid_response_rate",
     "latency_ms",
     "tokens_per_second",
     "peak_ram_used_mb",

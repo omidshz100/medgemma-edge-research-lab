@@ -73,8 +73,11 @@ if submitted:
     else:
         chosen_model = model_entries[model_labels.index(model_label)]
         model_gate = preflight(chosen_model)
-        if not model_gate["allowed"]:
-            st.error(" ".join(model_gate["reasons"]))
+        if not model_gate["already_running"]:
+            st.error(" ".join(model_gate["reasons"]) or "Load the selected model on the Models page before queuing.")
+            st.stop()
+        if int(context) != int(cfg["context_size"]):
+            st.error("The experiment context size must match the running server. Apply and restart the configuration first.")
             st.stop()
         config = {
             "dataset_name": dataset,
@@ -92,8 +95,9 @@ if submitted:
             "max_output_tokens": int(max_tokens),
             "top_p": float(top_p),
             "top_k": int(top_k),
-            "quantization": cfg["quantization"],
-            "model_path": cfg["model_path"],
+            "quantization": chosen_model["quantization"],
+            "model_path": f"models/{chosen_model['gguf_filename']}",
+            "repeat_penalty": float(cfg.get("repeat_penalty", 1.0)),
         }
         exp_id = create_experiment(conn, name, config)
         st.success(f"Queued experiment {exp_id} with {len(chosen)} questions and {reps} repetitions.")

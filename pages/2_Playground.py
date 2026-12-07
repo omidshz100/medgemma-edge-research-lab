@@ -337,7 +337,8 @@ if st.session_state.get("playground_apply"):
     st.session_state["playground-reference"] = applied["reference"]
     st.session_state.playground_apply = None
 
-from inference.catalog import catalog, loaded_entry, preflight, snapshot
+from inference.catalog import catalog, loaded_entry, preflight, running_profile, snapshot
+from storage.db import utcnow
 
 cfg = read_json("inference.json")
 seeds = read_json("seeds.json")["seeds"]
@@ -375,7 +376,7 @@ with st.expander("Find a prompt that makes the model say a word"):
     p1, p2 = st.columns(2)
     target_word = p1.text_input("Target word", "Froben")
     generic_name = p2.text_input("Generic name to ask about", "flurbiprofen")
-    if st.button("Run prompt probe", disabled=not target_word.strip() or not generic_name.strip()):
+    if st.button("Run prompt probe", disabled=not target_word.strip() or not generic_name.strip() or not model_check["already_running"]):
         probe_client = LlamaClient(f"http://{cfg['host']}:{cfg['port']}", timeout=int(cfg["request_timeout_seconds"]))
         probe_rows = []
         for probe_prompt in brand_prompts(generic_name):
@@ -410,9 +411,17 @@ with st.expander("Find a prompt that makes the model say a word"):
 if st.button("Run locally", disabled=not prompt.strip() or not model_check["already_running"]):
     client = LlamaClient(f"http://{cfg['host']}:{cfg['port']}", timeout=int(cfg["request_timeout_seconds"]))
     outputs = []
+    initial_profile = running_profile()
+    if initial_profile is None or loaded_entry() != selected_model:
+        st.error("The selected model is not confirmed as running.")
+        st.stop()
+    identity = snapshot(selected_model, initial_profile["context_size"])
     total = int(repeats)
     progress = st.empty()
     for index in range(total):
+        if running_profile() != initial_profile or loaded_entry() != selected_model:
+            st.error("The running server changed. Stopping this test before further generation.")
+            break
         this_seed = int(seed) + index
         number = index + 1
         progress.markdown(f"**Generating {number} of {total}**")
@@ -439,6 +448,9 @@ if st.button("Run locally", disabled=not prompt.strip() or not model_check["alre
             progress.markdown(f"**Stopped at {number} of {total}**")
             st.error(str(exc))
             break
+        if running_profile() != initial_profile or loaded_entry() != selected_model:
+            st.error("The running server changed during generation; this response cannot be attributed and was not saved.")
+            break
         outputs.append(
             {
                 "seed": this_seed,
@@ -452,7 +464,8 @@ if st.button("Run locally", disabled=not prompt.strip() or not model_check["alre
                 "top_k": int(top_k),
                 "max_output_tokens": int(max_tokens),
                 "repeat_penalty": float(cfg["repeat_penalty"]),
-                "evaluated_model": snapshot(selected_model, int(cfg["context_size"])),
+                "evaluated_model": identity.copy(),
+                "created_at": utcnow(),
             }
         )
         st.caption(

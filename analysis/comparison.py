@@ -12,6 +12,7 @@ MATCH_KEYS = (
     "temperature",
     "top_p",
     "top_k",
+    "repeat_penalty",
     "max_output_tokens",
     "context_size",
     "template",
@@ -27,7 +28,10 @@ def _config(conn, experiment_id: int) -> dict:
 
 
 def matched(left: dict, right: dict) -> bool:
-    return all(left.get(key) == right.get(key) for key in MATCH_KEYS)
+    return bool(left.get("question_row_ids") and right.get("question_row_ids")) and all(
+        key in left and key in right and left[key] is not None and left[key] == right[key]
+        for key in MATCH_KEYS
+    )
 
 
 def _mean(values: list[float]) -> float | None:
@@ -99,7 +103,8 @@ def _side(conn, experiment_id: int) -> dict:
         "semantic_agreement": None if judgment is None else judgment["agreement_rate"],
         "contradiction_rate": None if judgment is None else judgment["contradiction_rate"],
         "semantic_status": "stored_judgment" if judgment else "not_judged",
-        "incomplete_response_rate": summary.get("invalid_rate"),
+        "incomplete_response_rate": None,
+        "invalid_response_rate": summary.get("invalid_rate"),
         "by_specialty": summary.get("by_specialty") or [],
         "latency_ms": speeds["l"] if speeds else None,
         "tokens_per_second": speeds["s"] if speeds else None,
@@ -118,5 +123,5 @@ def compare(conn, left_id: int, right_id: int) -> dict:
         "matched": same,
         "left": _side(conn, left_id),
         "right": _side(conn, right_id),
-        "note": "Semantic agreement is shown only from a stored judgment. Medical accuracy is the stored exact-match score. The judge model is not the evaluated model.",
+        "note": "Semantic agreement is shown only from a stored judgment. Medical accuracy is the stored exact-match score. The judge model is not the evaluated model. Missing configuration is not a matched comparison. Invalid predictions are not necessarily incomplete generations; the incomplete rate remains unavailable until explicitly measured.",
     }

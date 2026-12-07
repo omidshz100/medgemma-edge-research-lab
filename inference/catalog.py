@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,19 +63,85 @@ def server_alive() -> bool:
     return pid.isdigit() and Path(f"/proc/{pid}").exists()
 
 
+def running_profile() -> dict | None:
+    """Identify the live process independently of mutable dashboard settings."""
+    try:
+        pid = PID_PATH.read_text(encoding="utf-8").strip()
+        if not pid.isdigit():
+            return None
+        proc = Path("/proc") / pid
+        executable = (proc / "exe").resolve(strict=True)
+        if executable.name != "llama-server":
+            return None
+        args = [os.fsdecode(arg) for arg in (proc / "cmdline").read_bytes().split(b"\x00") if arg]
+
+        def flag(name: str) -> str:
+            return args[args.index(name) + 1]
+
+        model = Path(flag("-m"))
+        if not model.is_absolute():
+            model = (proc / "cwd").resolve(strict=True) / model
+        return {
+            "pid": int(pid),
+            "executable": executable,
+            "model_path": model.resolve(strict=True),
+            "context_size": int(flag("-c")),
+            "host": flag("--host"),
+            "port": int(flag("--port")),
+        }
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def loaded_entry() -> dict | None:
-    if not server_alive():
+    profile = running_profile()
+    if profile is None:
         return None
     cfg = inference_config()
+    # Do not let an unapplied configuration masquerade as the running model.
+    if (
+        profile["model_path"] != (ROOT / cfg.get("model_path", "")).resolve()
+        or profile["context_size"] != cfg.get("context_size")
+        or profile["host"] != cfg.get("host")
+        or profile["port"] != cfg.get("port")
+    ):
+        return None
     for entry in catalog():
-        if cfg.get("model_id") == entry["model_id"] and cfg.get("quantization") == entry["quantization"]:
-            if cfg.get("model_path", "").endswith(entry["gguf_filename"]):
-                return entry
+        if (
+            profile["model_path"] == model_path(entry).resolve()
+            and cfg.get("model_id") == entry["model_id"]
+            and cfg.get("quantization") == entry["quantization"]
+            and installed(entry)
+        ):
+            return entry
     return None
 
 
-def engine_version() -> str:
-    return "llama.cpp 1.1.1-dev commit 7258196"
+@lru_cache(maxsize=8)
+def _binary_version(executable: str, mtime_ns: int, size: int) -> str | None:
+    try:
+        result = subprocess.run(
+            [executable, "--version"], capture_output=True, text=True, timeout=5
+        )
+        lines = (result.stdout + "\n" + result.stderr).splitlines()
+        for line in lines:
+            if "version:" in line.lower():
+                return line.strip() if result.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def engine_version() -> str | None:
+    profile = running_profile()
+    if profile is None:
+        return None
+    executable = profile["executable"]
+    try:
+        stat = executable.stat()
+        return _binary_version(str(executable), stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return None
 
 
 def architecture_supported(entry: dict) -> bool:
@@ -202,8 +270,10 @@ def generation_allowed(locked: dict | None, loaded: dict | None) -> tuple[bool, 
         return True, ""
     if not isinstance(loaded, dict) or loaded.get("model_id") != locked.get("model_id"):
         return False, "The loaded model does not match the model locked on this experiment."
-    if loaded.get("quantization") != locked.get("quantization"):
-        return False, "The loaded quantization does not match the model locked on this experiment."
+    for field in ("quantization", "gguf_filename", "model_sha256", "engine_version", "context_size"):
+        expected = locked.get(field)
+        if expected is not None and loaded.get(field) != expected:
+            return False, f"The loaded {field} does not match the configuration locked on this experiment."
     return True, ""
 
 

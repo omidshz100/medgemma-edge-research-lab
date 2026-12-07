@@ -108,8 +108,15 @@ with tab_config:
     st.subheader("API key")
     st.caption("The key is stored only in configs/openai.key on this Jetson, mode 600. It is not shown again and it is not written to Git.")
     if key_is_stored():
-        st.info("An API key is already stored.")
-    entered = st.text_input("OpenAI API key", type="password", key="gpt-key-entry")
+        st.success("API key is saved. The box below stays empty because the saved key is hidden.")
+    else:
+        st.warning("No API key is saved yet.")
+    entered = st.text_input(
+        "Replace saved API key" if key_is_stored() else "OpenAI API key",
+        type="password",
+        key="gpt-key-entry",
+        placeholder="Leave blank to keep the saved key" if key_is_stored() else "",
+    )
     key_cols = st.columns(3)
     if key_cols[0].button("Save API key"):
         try:

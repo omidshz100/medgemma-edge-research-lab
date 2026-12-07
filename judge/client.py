@@ -83,24 +83,25 @@ class OpenAIJudge:
 
     def complete(self, *, model: str, system: str, user: str, schema_name: str, schema: dict, temperature: float, max_output_tokens: int) -> JudgeCompletion:
         started = time.perf_counter()
+        payload = {
+            "model": model,
+            "input": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "text": {
+                "format": {
+                    "type": "json_schema",
+                    "name": schema_name,
+                    "strict": True,
+                    "schema": schema,
+                }
+            },
+            "temperature": temperature,
+            "max_output_tokens": max_output_tokens,
+        }
         try:
-            response = self._client().responses.create(
-                model=model,
-                input=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-                text={
-                    "format": {
-                        "type": "json_schema",
-                        "name": schema_name,
-                        "strict": True,
-                        "schema": schema,
-                    }
-                },
-                temperature=temperature,
-                max_output_tokens=max_output_tokens,
-            )
+            response = responses_create(self._client(), payload)
         except Exception as exc:
             raise _classify(exc, self.api_key) from exc
         text = getattr(response, "output_text", None) or ""
@@ -115,6 +116,23 @@ class OpenAIJudge:
             latency_ms=(time.perf_counter() - started) * 1000,
             status=status or "completed",
         )
+
+
+def _temperature_rejected(exc: Exception) -> bool:
+    message = str(exc).lower()
+    return "unsupported parameter" in message and "temperature" in message
+
+
+def responses_create(client, payload: dict):
+    """Send one Responses request. Some models reject temperature, so that call is repeated without it."""
+    try:
+        return client.responses.create(**payload)
+    except Exception as exc:
+        if "temperature" not in payload or not _temperature_rejected(exc):
+            raise
+        reduced = dict(payload)
+        reduced.pop("temperature", None)
+        return client.responses.create(**reduced)
 
 
 def _classify(exc: Exception, secret: str | None) -> JudgeAPIError:

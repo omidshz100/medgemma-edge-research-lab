@@ -245,6 +245,16 @@ def init_db(conn: sqlite3.Connection) -> None:
             UNIQUE(validation_run_id, case_id, pass_kind),
             FOREIGN KEY(validation_run_id) REFERENCES judge_validation_runs(id)
         );
+        CREATE TABLE IF NOT EXISTS playground_tests (
+            id INTEGER PRIMARY KEY,
+            created_at TEXT NOT NULL,
+            prompt TEXT NOT NULL,
+            reference TEXT NOT NULL,
+            answers_json TEXT NOT NULL,
+            judge_json TEXT,
+            model TEXT,
+            estimated_cost_usd REAL
+        );
         """
     )
     _seed_reference_cases(conn)

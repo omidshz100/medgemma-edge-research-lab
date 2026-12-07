@@ -48,6 +48,7 @@ st.markdown(
 3. Leave the other boxes as they are, or change temperature and repetitions if you want several answers.
 4. Press **Run locally**.
 5. The answer appears on the page. A reference you type is only for text-overlap numbers. It is not a medical ground truth.
+6. To ask GPT about those answers, use **Judge with GPT** under the answers. Leave every seed selected, or remove the ones you want to skip. Read the cost, check the approval box, and press **Judge selected**. The key and model come from the **GPT Judge** page. This does not change the MedGemma text.
 """
 )
 

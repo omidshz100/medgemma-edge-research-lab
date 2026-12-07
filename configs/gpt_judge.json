@@ -1,6 +1,6 @@
 {
   "enabled": false,
-  "model": "",
+  "model": "gpt-6.1-terra",
   "temperature": 0.0,
   "max_output_tokens": 4096,
   "pair_batch_size": 5,
